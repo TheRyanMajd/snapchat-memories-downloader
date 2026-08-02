@@ -7,9 +7,13 @@ import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .overlays import OverlayError, composite_media
 from .pairing import MemoryPair, build_pairs, orphan_overlays
+
+if TYPE_CHECKING:
+    from .immich import ImmichConfig
 
 
 @dataclass
@@ -19,6 +23,8 @@ class ProcessStats:
     merged: int = 0
     copied: int = 0
     skipped_existing: int = 0
+    uploaded: int = 0
+    upload_duplicates: int = 0
     errors: list[str] = field(default_factory=list)
     orphan_overlays: int = 0
     video_overlays_skipped: int = 0
@@ -51,6 +57,26 @@ def _safe_extract_member(zf: zipfile.ZipFile, member_name: str, dest_dir: Path) 
     return target
 
 
+def _maybe_upload(
+    out_path: Path,
+    *,
+    immich_config: ImmichConfig | None,
+    stats: ProcessStats,
+) -> None:
+    if immich_config is None:
+        return
+    from .immich import upload_asset
+
+    result = upload_asset(out_path, immich_config)
+    if result.ok:
+        if result.duplicate:
+            stats.upload_duplicates += 1
+        else:
+            stats.uploaded += 1
+    else:
+        stats.errors.append(f"immich upload {out_path.name}: {result.error}")
+
+
 def process_pair(
     zf: zipfile.ZipFile,
     pair: MemoryPair,
@@ -60,10 +86,12 @@ def process_pair(
     temp_dir: Path,
     skip_existing: bool,
     stats: ProcessStats,
+    immich_config: ImmichConfig | None = None,
 ) -> None:
     out_path = output_dir / pair.output_name
     if skip_existing and out_path.exists():
         stats.skipped_existing += 1
+        _maybe_upload(out_path, immich_config=immich_config, stats=stats)
         return
 
     main_tmp = _safe_extract_member(zf, pair.main.name, temp_dir)
@@ -91,6 +119,7 @@ def process_pair(
             shutil.copy2(main_tmp, out_path)
             stats.copied += 1
         stats.memories += 1
+        _maybe_upload(out_path, immich_config=immich_config, stats=stats)
     finally:
         # Delete temps immediately — critical for low-storage devices.
         main_tmp.unlink(missing_ok=True)
@@ -105,6 +134,7 @@ def process_zip(
     preserve_overlays: bool,
     skip_existing: bool,
     progress_callback=None,
+    immich_config: ImmichConfig | None = None,
 ) -> ProcessStats:
     stats = ProcessStats(zips=1)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -131,6 +161,7 @@ def process_zip(
                     temp_dir=tmp_dir,
                     skip_existing=skip_existing,
                     stats=stats,
+                    immich_config=immich_config,
                 )
             except Exception as exc:  # noqa: BLE001 - keep bulk runs resilient
                 stats.errors.append(f"{zip_path.name}: {pair.main.filename}: {exc}")
@@ -155,6 +186,7 @@ def process_all(
     preserve_overlays: bool = False,
     skip_existing: bool = True,
     progress=None,
+    immich_config: ImmichConfig | None = None,
 ) -> ProcessStats:
     zip_paths = discover_zips(input_dir)
     if not zip_paths:
@@ -171,12 +203,15 @@ def process_all(
             preserve_overlays=preserve_overlays,
             skip_existing=skip_existing,
             progress_callback=progress,
+            immich_config=immich_config,
         )
         combined.zips += zip_stats.zips
         combined.memories += zip_stats.memories
         combined.merged += zip_stats.merged
         combined.copied += zip_stats.copied
         combined.skipped_existing += zip_stats.skipped_existing
+        combined.uploaded += zip_stats.uploaded
+        combined.upload_duplicates += zip_stats.upload_duplicates
         combined.orphan_overlays += zip_stats.orphan_overlays
         combined.video_overlays_skipped += zip_stats.video_overlays_skipped
         combined.errors.extend(zip_stats.errors)

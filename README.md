@@ -63,14 +63,37 @@ Custom folders / overwrite existing outputs:
 python -m snap_memories -i ./input -o ./output --preserve-overlays --overwrite
 ```
 
+Extract and upload to an [Immich](https://immich.app/) server:
+
+```bash
+export IMMICH_URL="https://photos.example.com"
+export IMMICH_API_KEY="your-api-key"
+python -m snap_memories --upload-immich
+```
+
+Or pass credentials on the command line (this example shows a local URI, make sure to include protocol [`http/https`]):
+
+```bash
+python -m snap_memories --upload-immich \
+  --immich-url http://192.168.1.123:2283 \
+  --immich-api-key your-api-key
+```
+
+When upload is enabled, each file is sent to Immich right after it is written to `output/`. Files that already exist locally (skipped extraction) are still uploaded, so you can upload a previously extracted library without re-processing zips. Immich deduplicates by checksum, so re-uploads are reported as duplicates rather than creating new assets.
+
+Generate an API key in Immich under **Account Settings → API Keys**.
+
 ### Flags
 
-| Flag | Meaning |
-|------|---------|
-| `-i` / `--input` | Folder with zip files (default: `input`) |
-| `-o` / `--output` | Destination for media (default: `output`) |
-| `--preserve-overlays` | Composite overlay PNGs onto matching main media |
-| `--overwrite` | Re-process even if the output file already exists |
+| Flag                  | Meaning                                               |
+| --------------------- | ----------------------------------------------------- |
+| `-i` / `--input`      | Folder with zip files (default: `input`)              |
+| `-o` / `--output`     | Destination for media (default: `output`)             |
+| `--preserve-overlays` | Composite overlay PNGs onto matching main media       |
+| `--overwrite`         | Re-process even if the output file already exists     |
+| `--upload-immich`     | Upload each file to an Immich server after extraction |
+| `--immich-url`        | Immich server URL (or set `IMMICH_URL`)               |
+| `--immich-api-key`    | Immich API key (or set `IMMICH_API_KEY`)              |
 
 Finished files land in `output/` with the `-main` suffix removed, e.g. `2020-04-01_<id>.jpg`.
 
