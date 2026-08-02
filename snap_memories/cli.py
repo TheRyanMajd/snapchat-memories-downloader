@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from . import __version__
+from .immich import ImmichConfig
 from .overlays import ffmpeg_available
 from .process import count_memories, discover_zips, process_all
 
@@ -50,6 +52,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Re-process files even if the output already exists.",
     )
+    immich = parser.add_argument_group("Immich upload")
+    immich.add_argument(
+        "--upload-immich",
+        action="store_true",
+        help="Upload each extracted file to an Immich server.",
+    )
+    immich.add_argument(
+        "--immich-url",
+        default=os.environ.get("IMMICH_URL"),
+        help="Immich server URL (default: $IMMICH_URL).",
+    )
+    immich.add_argument(
+        "--immich-api-key",
+        default=os.environ.get("IMMICH_API_KEY"),
+        help="Immich API key (default: $IMMICH_API_KEY).",
+    )
     parser.add_argument(
         "--version",
         action="version",
@@ -58,12 +76,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_immich_config(args: argparse.Namespace) -> ImmichConfig | None:
+    if not args.upload_immich:
+        return None
+    if not args.immich_url:
+        print(
+            "error: --upload-immich requires --immich-url or the IMMICH_URL environment variable.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    if not args.immich_api_key:
+        print(
+            "error: --upload-immich requires --immich-api-key or the IMMICH_API_KEY environment variable.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    return ImmichConfig(url=args.immich_url, api_key=args.immich_api_key)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
+    immich_config = _resolve_immich_config(args)
 
     try:
         zips = discover_zips(input_dir)
@@ -95,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("Overlay merging: OFF (pass --preserve-overlays to composite them)")
 
+    if immich_config:
+        print(f"Immich upload: ON ({immich_config.url})")
+
     try:
         total = count_memories(zips)
     except zipfile.BadZipFile as exc:
@@ -115,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
                 preserve_overlays=args.preserve_overlays,
                 skip_existing=not args.overwrite,
                 progress=bar.update,
+                immich_config=immich_config,
             )
         except Exception as exc:  # noqa: BLE001
             print(f"\nerror: {exc}", file=sys.stderr)
@@ -125,6 +166,11 @@ def main(argv: list[str] | None = None) -> int:
         f"merged={stats.merged} copied={stats.copied} "
         f"skipped_existing={stats.skipped_existing}"
     )
+    if immich_config:
+        print(
+            f"Immich: uploaded={stats.uploaded} "
+            f"duplicates={stats.upload_duplicates}"
+        )
     if stats.video_overlays_skipped:
         print(
             f"warning: {stats.video_overlays_skipped} video overlay merge(s) "
