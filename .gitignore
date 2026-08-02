@@ -1,0 +1,27 @@
+# Local data (often huge)
+input/*
+!input/.gitkeep
+!input/README.md
+output/*
+!output/.gitkeep
+.tmp/
+.sample/
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
