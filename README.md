@@ -26,9 +26,12 @@ brew install ffmpeg          # macOS
 
 ## Input
 
-1. Request Snapchat data export with Memories.
-2. Download all export zip parts.
-3. Put every `.zip` into [`input/`](input/) (do **not** unzip manually).
+Before using this tool, follow Snapchat’s data export prerequisites:
+
+1. Follow Snapchat’s guide: https://help.snapchat.com/hc/en-us/articles/7012305371156-How-do-I-download-my-data-from-Snapchat
+2. Go to https://accounts.snapchat.com/v2/download-my-data, request your data export, and make sure Memories data is included.
+3. When Snapchat delivers your export, download all zip parts.
+4. Put every `.zip` into [`input/`](input/) (do **not** unzip manually).
 
 ```text
 input/
